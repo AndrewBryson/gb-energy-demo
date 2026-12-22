@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GB Electricity: Supply, Demand & Carbon ({{ start.strftime('%b %Y') }} – {{ end.strftime('%b %Y') }})</title>
+<script type="text/javascript">{{ plotlyjs | safe }}</script>
+<style>
+  :root { --navy:#1f3b73; --ink:#222; --muted:#555; --card:#f5f7fb; --line:#e3e7ef; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI", Arial, sans-serif; color:var(--ink); background:#fff; line-height:1.5; }
+  header { background:linear-gradient(120deg,#1f3b73,#2c7fb8); color:#fff; padding:28px 40px; }
+  header h1 { margin:0 0 6px; font-size:28px; }
+  header p { margin:0; opacity:.9; }
+  nav { position:sticky; top:0; z-index:10; background:#fff; border-bottom:1px solid var(--line); padding:8px 40px; }
+  nav a { color:var(--navy); text-decoration:none; margin-right:18px; font-weight:600; font-size:14px; }
+  main { max-width:1280px; margin:0 auto; padding:10px 40px 40px; }
+  section { padding-top:24px; border-bottom:1px solid var(--line); padding-bottom:12px; scroll-margin-top:40px; }
+  h2 { color:var(--navy); margin:8px 0; }
+  .lead { color:var(--muted); max-width:980px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; margin:16px 0; }
+  .card { background:var(--card); border-radius:10px; padding:14px 18px; border:1px solid var(--line); }
+  .card h3 { margin:0 0 8px; font-size:15px; color:var(--navy); }
+  .kpi { display:flex; justify-content:space-between; font-size:14px; padding:2px 0; }
+  .kpi b { font-size:16px; }
+  .callout { background:#fff8e1; border-left:4px solid #f5c518; padding:10px 16px; margin:14px 0; border-radius:4px; }
+  table { border-collapse:collapse; font-size:13px; }
+  td, th { border:1px solid var(--line); padding:4px 10px; text-align:left; }
+  footer { background:#f0f2f6; padding:20px 40px; font-size:13px; color:#444; }
+  footer a { color:var(--navy); }
+</style>
+</head>
+<body>
+<header>
+  <h1>GB Electricity: Supply, Demand &amp; Carbon</h1>
+  <p>{{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }} · combining <b>Elexon</b> (BMRS / Insights Solution) and
+     <b>NESO</b> (Data Portal) open data · {{ '{:,}'.format(s.periods) }} half-hourly settlement periods</p>
+</header>
+<nav>
+  <a href="#overview">Overview</a><a href="#demand">Demand vs supply</a><a href="#mix">Generation mix</a>
+  <a href="#carbon">Carbon</a><a href="#forecast">Forecast vs actual</a><a href="#recon">Reconciliation</a><a href="#method">Method</a>
+</nav>
+<main>
+
+<section id="overview">
+  <h2>Overview</h2>
+  <p class="lead">Elexon publishes <b>transmission-metered generation by fuel type</b> (FUELHH), but it cannot see the
+    solar panels and small wind farms connected to local distribution networks. NESO publishes <b>national demand and
+    estimates of that embedded wind and solar</b>. Combining the two gives the full picture of how GB's electricity is
+    supplied and used.</p>
+  <div class="cards">
+  {% for y in s.years %}
+    <div class="card">
+      <h3>{{ y.year }}{% if y.days < 360 %} (to date, {{ y.days }} days){% endif %}</h3>
+      <div class="kpi"><span>Underlying demand</span><b>{{ '%.1f' % y.demand_twh }} TWh</b></div>
+      <div class="kpi"><span>Total supply (incl. imports)</span><b>{{ '%.1f' % y.supply_twh }} TWh</b></div>
+      <div class="kpi"><span>Renewable share of supply</span><b>{{ '%.1f' % y.renewable_share }}%</b></div>
+      <div class="kpi"><span>Peak national demand</span><b>{{ '%.1f' % (y.peak_nd_mw / 1000) }} GW</b></div>
+      <div class="kpi"><span>Avg carbon intensity</span><b>{{ '%.0f' % y.carbon_intensity }} gCO₂/kWh</b></div>
+    </div>
+  {% endfor %}
+  </div>
+  <div class="callout">Renewable share of supply went from <b>{{ '%.1f' % s.ren_first }}%</b> ({{ s.first_label }}) to
+    <b>{{ '%.1f' % s.ren_last }}%</b> ({{ s.last_label }}).</div>
+</section>
+
+<section id="demand">
+  <h2>Demand vs supply</h2>
+  <p class="lead"><b>Underlying demand</b> = NESO national demand (ND) + embedded wind + embedded solar, i.e. the
+    electricity consumed including what local generation supplied. <b>Total supply</b> = Elexon transmission generation
+    by fuel (including interconnector imports and pumped-storage output) + NESO embedded wind &amp; solar. Supply runs
+    slightly above demand because it also covers exports, storage pumping, station load and network losses.
+    Use the range buttons and slider to zoom; click legend items to toggle.</p>
+  {{ charts.demand_supply | safe }}
+  {{ charts.peak | safe }}
+</section>
+
+<section id="mix">
+  <h2>Generation mix</h2>
+  <p class="lead">Monthly energy by source. The embedded solar and wind layers come from NESO; all other layers come from Elexon.
+    Renewables = wind (transmission + embedded) + solar + hydro + biomass.</p>
+  {{ charts.mix | safe }}
+  {{ charts.mix_share | safe }}
+</section>
+
+<section id="carbon">
+  <h2>Carbon intensity</h2>
+  <p class="lead">Generation-weighted carbon intensity from NESO's historic generation mix dataset, plotted against the renewable share
+    calculated from the combined Elexon + NESO supply. The scatter shows how closely daily carbon intensity follows the gas share of generation.</p>
+  {{ charts.carbon | safe }}
+  {{ charts.carbon_scatter | safe }}
+</section>
+
+<section id="forecast">
+  <h2>Embedded wind &amp; solar: day-ahead forecast vs actual</h2>
+  <p class="lead">NESO forecasts embedded generation many times a day. For each settlement period we take the forecast issued
+    about 09:00–10:00 on the previous day (day-ahead) and compare it with NESO's outturn estimate. Over
+    {{ '{:,}'.format(s.fc_periods) }} periods the mean absolute error was <b>{{ '%.1f' % s.wind_nmae }}%</b> of installed capacity
+    for embedded wind and <b>{{ '%.1f' % s.solar_nmae }}%</b> for embedded solar. Months with no bar are those where NESO's
+    archive has too few forecasts issued in the day-ahead window.</p>
+  {{ charts.forecast_daily | safe }}
+  {{ charts.forecast_error | safe }}
+</section>
+
+<section id="recon">
+  <h2>Data reconciliation: Elexon vs NESO</h2>
+  <p class="lead">Both organisations publish a national demand figure: Elexon's <i>Initial National Demand Outturn</i> (INDO) and
+    NESO's <i>National Demand</i> (ND). Over {{ s.recon_days }} days the mean daily difference is
+    <b>{{ '%+.2f' % s.recon_mean }}%</b> (mean absolute {{ '%.2f' % s.recon_abs }}%, about {{ '%.0f' % s.recon_mw }} MW). Small
+    differences are expected: INDO is an initial, near-real-time figure, while ND is NESO's later, revised outturn.
+    The histogram shows two distinct groups. On many days INDO sits a near-constant ~100 MW below ND across every
+    period, which points to a methodology difference between the two publications rather than random noise. That is a
+    good data-quality question to raise with both organisations.</p>
+  {{ charts.recon | safe }}
+</section>
+
+<section id="method">
+  <h2>Method &amp; data sources</h2>
+  <table>
+    <tr><th>Source</th><th>Dataset / endpoint</th><th>Used for</th></tr>
+    <tr><td>Elexon</td><td>FUELHH (<code>/datasets/FUELHH/stream</code>)</td><td>Transmission generation by fuel incl. interconnectors</td></tr>
+    <tr><td>Elexon</td><td>INDO/ITSDO (<code>/demand/outturn</code>)</td><td>Demand reconciliation</td></tr>
+    <tr><td>NESO</td><td>Historic Demand Data</td><td>National demand, embedded wind &amp; solar, capacities</td></tr>
+    <tr><td>NESO</td><td>Historic generation mix &amp; carbon intensity</td><td>Carbon intensity, gas share</td></tr>
+    <tr><td>NESO</td><td>Embedded Solar and Wind Forecast Archive</td><td>Day-ahead forecast vs actual</td></tr>
+  </table>
+  <p class="lead">All data is half-hourly and joined on settlement date + settlement period. Clock-change days, which have 46 or 50
+    periods, are handled by aggregating whole settlement days. Energy = MW × 0.5 h. Only periods present in both Elexon and NESO
+    actuals are included. This build: {{ cache.mode }} ({{ cache.calls }} API calls, {{ cache.fetched }} chunks fetched,
+    {{ cache.cached }} served from local cache).</p>
+</section>
+</main>
+<footer>
+  Generated {{ generated }}. Contains BMRS data © Elexon Limited copyright and database right {{ end.year }}, used under the
+  <a href="https://www.elexon.co.uk/bsc/data/balancing-mechanism-reporting-agent/copyright-licence-bmrs-data/">BMRS Data Licence</a>.
+  Supported by National Energy SO Open Data, used under the
+  <a href="https://www.neso.energy/data-portal/neso-open-licence">NESO Open Data Licence</a>.
+  Demonstration only; not an official statistic.
+</footer>
+</body>
+</html>
